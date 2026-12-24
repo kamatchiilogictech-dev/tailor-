@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block topbar_filter %}
+<style>
+  .tb-range { display: flex; align-items: center; gap: .4rem; margin: 0 .75rem 0 0; flex-wrap: nowrap; }
+  .tb-range label { display: flex; align-items: center; gap: .3rem; margin: 0; font-size: .78rem; font-weight: 600; color: #4a5a7a; }
+  .tb-range input[type=date] { height: 32px; padding: 0 .4rem; border: 1px solid #cfdcec; border-radius: 8px; background: #fff; font-size: .8rem; }
+  .tb-range .btn { min-height: 32px; padding: 0 .8rem; font-size: .8rem; }
+  @media (max-width: 1100px) { .tb-range { flex-wrap: wrap; } }
+</style>
+<form class="tb-range" method="get" action="{{ url_for('textile.dashboard') }}" aria-label="Dashboard date range">
+  <label>From <input type="date" name="from" value="{{ p_from }}" max="{{ today }}"></label>
+  <label>To <input type="date" name="to" value="{{ p_to }}" max="{{ today }}"></label>
+  <button class="btn primary" type="submit">Apply</button>
+  {% if not is_today %}<a class="btn ghost" href="{{ url_for('textile.dashboard') }}">Today</a>{% endif %}
+</form>
+{% endblock %}
+{% block content %}
+<section class="tx-banner">
+  <h2><b>Textile Management</b></h2>
+  <p>Smart Textile Business, Better Tomorrow</p>
+</section>
+
+<style>
+  /* Self-contained dashboard styles (independent of theme CSS). */
+  .tx-stat-grid { display: grid; gap: 1rem; margin-bottom: 1rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 1200px) { .tx-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 600px)  { .tx-stat-grid { grid-template-columns: 1fr; } }
+  .tx-stat { position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: .9rem; align-items: center;
+    min-height: 112px; padding: 1rem 2.4rem 1rem 1.1rem; background: #fff; border: 1px solid #dce8f3; border-radius: 16px;
+    box-shadow: 0 8px 22px rgba(37, 91, 137, .06); color: inherit; text-decoration: none;
+    transition: transform .15s ease, box-shadow .15s ease; }
+  .tx-stat:hover { color: inherit; text-decoration: none; transform: translateY(-2px); box-shadow: 0 12px 28px rgba(18, 48, 107, .12); }
+  .tx-stat .ico { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem;
+    background: #e8f0fb; color: #1f4f9f; }
+  .tx-stat.c-green .ico { background: #e3f5ea; color: #17753a; }
+  .tx-stat.c-orange .ico { background: #fff0d9; color: #c47a0a; }
+  .tx-stat.c-purple .ico { background: #efe8fa; color: #6b4bb0; }
+  .tx-stat.c-loss .ico { background: #fde8ea; color: #c4263a; }
+  .tx-stat .txt { min-width: 0; }
+  .tx-stat .lbl { color: #5b6b88; font-weight: 600; font-size: .86rem; line-height: 1.25; }
+  .tx-stat .val { font-size: 1.55rem; font-weight: 700; color: #14244d; line-height: 1.25; white-space: nowrap; }
+  .tx-stat.c-loss .val { color: #c4263a; }
+  .tx-stat .note { font-size: .78rem; font-weight: 600; color: #6b7a96; line-height: 1.3; }
+  .tx-stat .note.up { color: #17753a; } .tx-stat .note.down { color: #c4263a; }
+  .tx-stat .go { position: absolute; top: .8rem; right: .8rem; color: #9fb0c8; font-size: .8rem; }
+  .tx-stat .live { position: absolute; top: .75rem; right: 2rem; font-size: .66rem; font-weight: 700; letter-spacing: .04em;
+    text-transform: uppercase; color: #1f4f9f; background: #e8f0fb; border-radius: 999px; padding: .05rem .45rem; }
+</style>
+
+
+{% set tone_cls = ['', 'c-green', 'c-orange', 'c-purple'] %}
+{% for grp in ['money', 'status'] %}
+<section class="tx-stat-grid">
+  {% for k in kpis if k.group == grp %}
+  {% set ok = namespace(v=true) %}
+  {% for m in k.needs %}{% if not role_can(m) %}{% set ok.v = false %}{% endif %}{% endfor %}
+  {% if ok.v %}
+  <a class="tx-stat {{ 'c-loss' if k.tone == 'loss' else tone_cls[loop.index0 % 4] }}" href="{{ k.href }}">
+    <span class="ico"><i class="bi {{ k.icon }}" aria-hidden="true"></i></span>
+    <span class="go" aria-hidden="true"><i class="bi bi-chevron-right"></i></span>
+    {% if k.live %}<span class="live">Live</span>{% endif %}
+    <div class="txt">
+      <div class="lbl">{{ k.label }}</div>
+      <div class="val">{% if k.format == 'count' %}{{ k.value|int }}{% else %}&#8377; {{ k.value|inr }}{% endif %}</div>
+      {% if k.format != 'count' and k.change is not none %}
+        <div class="note {{ 'up' if k.change >= 0 else 'down' }}">{{ '&uarr;'|safe if k.change >= 0 else '&darr;'|safe }} {{ k.change|abs }}% {{ k.vs }}</div>
+      {% elif k.hint is defined %}<div class="note">{{ k.hint }}</div>{% endif %}
+    </div>
+  </a>
+  {% endif %}
+  {% endfor %}
+</section>
+{% endfor %}
+
+{% if role_can('purchase') or role_can('fabrics') %}
+<section class="tx-dash-grid">
+  {% if role_can('purchase') %}
+  <div class="tx-panel tx-chart-panel">
+    <div class="tx-head">
+      <h3><i class="bi bi-bar-chart-fill"></i> Purchase Overview</h3>
+      <div class="tx-seg" role="group" aria-label="Highlight period">
+        <button type="button" class="on" data-ds="0">This Month</button>
+        <button type="button" data-ds="1">Last Month</button>
+      </div>
+    </div>
+    <div class="tx-body"><div class="tx-chart-box"><canvas id="txPurchaseChart"></canvas></div></div>
+  </div>
+  {% endif %}
+  {% if role_can('fabrics') %}
+  <div class="tx-panel tx-chart-panel">
+    <div class="tx-head"><h3><i class="bi bi-box-seam"></i> Stock by Category</h3></div>
+    <div class="tx-body">
+    {% if stock %}
+    <div class="tx-donut-wrap">
+      <div class="tx-donut"><canvas id="txStockChart"></canvas>
+        <div class="mid"><span>Total Stock</span><b>{{ '{:,}'.format(stock|sum(attribute='qty')|round|int) }}</b></div></div>
+      <ul class="tx-legend">
+        {% set colors = ['#1f4f9f', '#f5a524', '#4caf6d', '#b79be0', '#41b3c6', '#e8718d'] %}
+        {% for s in stock %}<li><i style="background: {{ colors[loop.index0 % colors|length] }}"></i>{{ s.name }}<em>{{ s.pct }}%</em></li>{% endfor %}
+      </ul>
+    </div>
+    {% else %}<p class="muted">No stock yet. Receive a purchase or add fabrics to see this chart.</p>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if role_can('sales') %}
+<section class="tx-dash-grid bottom">
+  {% if role_can('sales') %}
+  <div class="tx-panel">
+    <h3><i class="bi bi-receipt"></i> Recent Orders
+      <a class="btn primary" style="margin-left:auto;min-height:34px;padding:.3rem .8rem" href="{{ url_for('textile.sales_list') }}">View All &rarr;</a></h3>
+    <div class="tx-table-wrap">
+      <table class="tx-table">
+        <thead><tr><th>Order ID</th><th>Customer Name</th><th>Date</th><th class="num">Amount</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for o in recent %}
+          <tr>
+            <td><a href="{{ url_for('textile.sales_view', order_id=o.id) }}"><strong>{{ o.order_no }}</strong></a></td>
+            <td>{{ o.customer_name }}</td><td>{{ o.order_date|dmy }}</td>
+            <td class="num">&#8377;{{ o.total_amount|inr }}</td>
+            <td><span class="tx-pill {{ o.status|slug }}">{{ o.status }}</span></td>
+          </tr>
+          {% else %}<tr><td colspan="5" class="tx-empty">No sales orders yet.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    if (typeof Chart === "undefined") return;
+    var inr = function (v) { return "\u20B9" + Number(v).toLocaleString("en-IN"); };
+    var font = { family: "Inter, 'Noto Sans Tamil', sans-serif" };
+    Chart.defaults.font.family = font.family;
+    Chart.defaults.color = "#14244d";
+
+    var c1 = document.getElementById("txPurchaseChart");
+    var purchase = null;
+    if (c1) {
+      var ctx = c1.getContext("2d");
+      function fill(rgb, alpha) {
+        var g = ctx.createLinearGradient(0, 0, 0, 270);
+        g.addColorStop(0, "rgba(" + rgb + "," + (alpha || 0.28) + ")"); g.addColorStop(1, "rgba(" + rgb + ",.02)");
+        return g;
+      }
+      var mk = function (label, data, line, rgb, alpha) {
+        return { label: label, data: data, borderColor: line, backgroundColor: fill(rgb, alpha), fill: true, tension: 0.4,
+          borderWidth: 2.5, pointRadius: 4.5, pointHoverRadius: 6, pointBackgroundColor: "#fff", pointBorderColor: line, pointBorderWidth: 2.5 };
+      };
+      purchase = new Chart(c1, {
+        type: "line",
+        data: { labels: {{ labels|tojson }}, datasets: [
+          mk("This Month", {{ this_m|tojson }}, "#1f4f9f", "31,79,159"),
+          mk("Last Month", {{ last_m|tojson }}, "#f5a524", "245,165,36", 0.16) ] },
+        options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+          plugins: { legend: { position: "top", align: "end", labels: { boxWidth: 10, boxHeight: 10, useBorderRadius: true, borderRadius: 5 } },
+            tooltip: { callbacks: { label: function (c) { return c.dataset.label + ": " + inr(c.parsed.y); } } } },
+          scales: { x: { grid: { display: false } },
+            y: { beginAtZero: true, grid: { color: "#eee8e0" }, border: { display: false },
+              ticks: { callback: function (v) { return v >= 100000 ? (v / 100000) + "L" : v >= 1000 ? (v / 1000) + "K" : v; } } } } }
+      });
+      /* This Month / Last Month pills: put one series in focus, soften the other */
+      document.querySelectorAll(".tx-seg button").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var focus = Number(btn.getAttribute("data-ds"));
+          document.querySelectorAll(".tx-seg button").forEach(function (b) { b.classList.toggle("on", b === btn); });
+          purchase.data.datasets.forEach(function (d, i) {
+            d.borderWidth = i === focus ? 3 : 1.5;
+            d.borderDash = i === focus ? [] : [6, 5];
+          });
+          purchase.update();
+        });
+      });
+    }
+
+    var c2 = document.getElementById("txStockChart");
+    if (c2) new Chart(c2, {
+      type: "doughnut",
+      data: { labels: {{ stock|map(attribute='name')|list|tojson }}, datasets: [{ data: {{ stock|map(attribute='qty')|list|tojson }},
+        backgroundColor: ["#1f4f9f", "#f5a524", "#4caf6d", "#b79be0", "#41b3c6", "#e8718d"], borderColor: "#fff", borderWidth: 3 }] },
+      options: { cutout: "64%", plugins: { legend: { display: false } } }
+    });
+  })();
+</script>
+{% endblock %}
