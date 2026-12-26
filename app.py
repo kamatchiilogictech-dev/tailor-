@@ -16358,8 +16358,34 @@ def serve_font_file(filename: str):
     return send_from_directory(FONTS_FOLDER, filename)
 
 load_dotenv()  # ensure .env is loaded before reading vars
+# Compatibility: templates use these, but this source never defined them.
+app.jinja_env.globals.setdefault("stock_sizes", lambda: [])
+app.jinja_env.globals.setdefault("role_can", lambda *args, **kwargs: True)
+
+if "inventory_import_excel" not in app.view_functions:
+    @app.route("/inventory/import-excel", methods=["POST"], endpoint="inventory_import_excel")
+    def inventory_import_unavailable():
+        return "Excel import is not included in this version. Press Back to continue.", 501
+
+if "inventory_template_download" not in app.view_functions:
+    @app.route("/inventory/template", endpoint="inventory_template_download")
+    def inventory_template_unavailable():
+        return "Excel template is not included in this version. Press Back to continue.", 501
+
+from ai_features import register as register_ai_features
+
+register_ai_features(
+    app,
+    get_db=lambda: get_db(),
+    get_setting=get_setting,
+    set_setting=set_setting,
+    find_customer_by_phone=find_customer_by_phone,
+    normalize_whatsapp_number=normalize_whatsapp_number,
+    order_display_id=order_display_id,
+)
 
 if __name__ == "__main__":
+    
 
     init_license_db()
 
