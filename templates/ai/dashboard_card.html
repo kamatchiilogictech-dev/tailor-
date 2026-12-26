@@ -1,0 +1,14 @@
+<section class="card" id="ai-summary">
+  <div class="card-header">
+    <h3>AI Daily Summary</h3>
+    <div>
+      <select id="ai-language" aria-label="AI language">
+        {% for code, lang in ai_languages.items() %}<option value="{{ code }}" {% if code == ai_lang %}selected{% endif %}>{{ lang.name }}</option>{% endfor %}
+      </select>
+      <button type="button" class="btn ghost btn-compact" id="ai-summary-refresh">Refresh</button>
+      <a class="btn primary btn-compact" href="{{ url_for('ai.reminders_page') }}">AI Reminders</a>
+    </div>
+  </div>
+  <div id="ai-summary-body"></div>
+</section>
+<script src="{{ url_for('static', filename='ai.js', v=static_version) }}"></script>

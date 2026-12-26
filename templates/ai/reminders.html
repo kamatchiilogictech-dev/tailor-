@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <h2>AI Reminders</h2>
+  <a class="btn ghost" href="{{ url_for('dashboard') }}">Back</a>
+</div>
+<div class="stack" id="ai-reminders" data-languages='{{ ai_languages|tojson }}'></div>
+<script src="{{ url_for('static', filename='ai.js', v=static_version) }}"></script>
+{% endblock %}
